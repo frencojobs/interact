@@ -91,12 +91,43 @@ class Context {
     var buffer = initialText;
     var index = buffer.length;
 
-    final screenRow = _console.cursorPosition?.row ?? 0;
-    final screenColOffset = _console.cursorPosition?.col ?? 0;
-    final bufferMaxLength = _console.windowWidth - screenColOffset - 3;
+    var initialRow = _console.cursorPosition?.row ?? 0;
+    var screenColOffset = _console.cursorPosition?.col ?? 0;
+    final windowWidth = _console.windowWidth;
 
     if (buffer.isNotEmpty && !noRender) {
       write(buffer);
+    }
+
+    int getWrappedRow(int position) {
+      return initialRow + ((screenColOffset + position) ~/ windowWidth);
+    }
+
+    int getWrappedCol(int position) {
+      return (screenColOffset + position) % windowWidth;
+    }
+
+    void renderBuffer() {
+      _console.hideCursor();
+
+      final maxRow = getWrappedRow(buffer.length);
+
+      _console.cursorPosition = Coordinate(initialRow, screenColOffset);
+
+      for (var i = initialRow; i <= maxRow; i++) {
+        _console.cursorPosition = Coordinate(i, i == initialRow ? screenColOffset : 0);
+        _console.eraseCursorToEnd();
+      }
+
+      _console.cursorPosition = Coordinate(initialRow, screenColOffset);
+      write(buffer);
+
+      _console.cursorPosition = Coordinate(
+          getWrappedRow(index),
+          getWrappedCol(index)
+      );
+
+      _console.showCursor();
     }
 
     while (true) {
@@ -116,7 +147,7 @@ class Context {
             break;
           case ControlCharacter.delete:
           case ControlCharacter.ctrlD:
-            if (index < buffer.length - 1) {
+            if (index < buffer.length) {
               buffer = buffer.substring(0, index) + buffer.substring(index + 1);
             }
             break;
@@ -129,11 +160,15 @@ class Context {
             break;
           case ControlCharacter.arrowLeft:
           case ControlCharacter.ctrlB:
-            index = index > 0 ? index - 1 : index;
+            if (index > 0) {
+              index--;
+            }
             break;
           case ControlCharacter.arrowRight:
           case ControlCharacter.ctrlF:
-            index = index < buffer.length ? index + 1 : index;
+            if (index < buffer.length) {
+              index++;
+            }
             break;
           case ControlCharacter.wordLeft:
             if (index > 0) {
@@ -154,26 +189,17 @@ class Context {
             break;
         }
       } else {
-        if (buffer.length < bufferMaxLength) {
-          if (index == buffer.length) {
-            buffer += key.char;
-            index++;
-          } else {
-            buffer =
-                buffer.substring(0, index) + key.char + buffer.substring(index);
-            index++;
-          }
+        if (index == buffer.length) {
+          buffer += key.char;
+          index++;
+        } else {
+          buffer = buffer.substring(0, index) + key.char + buffer.substring(index);
+          index++;
         }
       }
 
       if (!noRender) {
-        _console.hideCursor(); // Prevents the cursor jumping being seen
-        _console.cursorPosition = Coordinate(screenRow, screenColOffset);
-        _console.eraseCursorToEnd();
-        write(buffer);
-        _console.cursorPosition =
-            Coordinate(screenRow, screenColOffset + index);
-        _console.showCursor();
+        renderBuffer();
       }
     }
   }
